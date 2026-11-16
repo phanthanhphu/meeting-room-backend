@@ -64,36 +64,28 @@ class MultiplePendingRoomBookingTest {
     }
 
     @Test void anotherRoomCanBeRequestedAtSameTimeEvenIfUserHasApprovedMeeting(){
-        // Repository is queried using ONLY room-2, never room-1 or owner.
         assertDoesNotThrow(() -> service.create(request("room-2"),owner("a")));
-        verify(bookings).countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-2"),eq(BLOCKING),eq(END),eq(START));
+        verify(bookings).countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-2",BookingStatus.APPROVED,END,START);
         verify(bookings,never()).countByCreatedByIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
                 anyString(),anyCollection(),any(),any());
         verify(locks).release("room-2","lock-token");
     }
 
-    @Test void sameRoomPendingRequestOfSameUserBlocksCreation(){
-        when(bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-1"),eq(BLOCKING),eq(END),eq(START))).thenReturn(1L);
-        AppException error=assertThrows(AppException.class, () -> service.create(request("room-1"),owner("a")));
-        assertEquals("ROOM_TIME_CONFLICT",error.getCode());
-        verify(bookings,never()).save(any(Booking.class));
-    }
-
-    @Test void sameRoomPendingRequestOfDifferentUserAlsoBlocksCreation(){
-        when(bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-1"),eq(BLOCKING),eq(END),eq(START))).thenReturn(1L);
-        AppException error=assertThrows(AppException.class, () -> service.create(request("room-1"),owner("b")));
-        assertEquals("ROOM_TIME_CONFLICT",error.getCode());
-        verify(bookings,never()).save(any(Booking.class));
+    @Test void sameRoomPendingOfSameOrDifferentUserAllowsAnotherRequest(){
+        assertDoesNotThrow(() -> service.create(request("room-1"),owner("a")));
+        assertDoesNotThrow(() -> service.create(request("room-1"),owner("b")));
+        verify(bookings,times(2)).countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-1",BookingStatus.APPROVED,END,START);
+        verify(bookings,times(2)).save(any(Booking.class));
     }
 
     @Test void sameRoomApprovedBookingBlocksCreationForAnyone(){
-        when(bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-1"),eq(BLOCKING),eq(END),eq(START))).thenReturn(1L);
+        when(bookings.countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-1",BookingStatus.APPROVED,END,START)).thenReturn(1L);
         AppException error=assertThrows(AppException.class, () -> service.create(request("room-1"),owner("b")));
         assertEquals("ROOM_TIME_CONFLICT",error.getCode());
+        verify(bookings,never()).save(any(Booking.class));
     }
 
     @Test void updatingPendingCanSwitchToAnotherRoomAtSameTime(){
@@ -101,18 +93,26 @@ class MultiplePendingRoomBookingTest {
         when(bookings.findById("b-1")).thenReturn(Optional.of(b));
         when(users.findById("a")).thenReturn(Optional.of(owner("a")));
         assertDoesNotThrow(() -> service.update("b-1",request("room-2"),owner("a")));
-        verify(bookings).countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
-                eq("room-2"),eq(BLOCKING),eq(END),eq(START),eq("b-1"));
+        verify(bookings).countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
+                "room-2",BookingStatus.APPROVED,END,START,"b-1");
         assertEquals("room-2",b.getRoomId());
         verify(locks).release("room-2","lock-token");
     }
 
-    @Test void updatingPendingToOccupiedRoomIsBlocked(){
+    @Test void updatingPendingToAnotherPendingRoomIsAllowed(){
         Booking b=pending("b-1","room-1","a");
         when(bookings.findById("b-1")).thenReturn(Optional.of(b));
         when(users.findById("a")).thenReturn(Optional.of(owner("a")));
-        when(bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
-                eq("room-2"),eq(BLOCKING),eq(END),eq(START),eq("b-1"))).thenReturn(1L);
+        assertDoesNotThrow(() -> service.update("b-1",request("room-2"),owner("a")));
+        assertEquals("room-2",b.getRoomId());
+    }
+
+    @Test void updatingPendingToApprovedOccupiedRoomIsBlocked(){
+        Booking b=pending("b-1","room-1","a");
+        when(bookings.findById("b-1")).thenReturn(Optional.of(b));
+        when(users.findById("a")).thenReturn(Optional.of(owner("a")));
+        when(bookings.countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
+                "room-2",BookingStatus.APPROVED,END,START,"b-1")).thenReturn(1L);
         AppException error=assertThrows(AppException.class, () -> service.update("b-1",request("room-2"),owner("a")));
         assertEquals("ROOM_TIME_CONFLICT",error.getCode());
         assertEquals("room-1",b.getRoomId());
@@ -128,6 +128,23 @@ class MultiplePendingRoomBookingTest {
                 eq("room-2"),eq(BookingStatus.APPROVED),eq(END),eq(START),eq("b-2"));
         verify(bookings,never()).countByCreatedByIdAndStatusInAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
                 anyString(),anyCollection(),any(),any(),anyString());
+    }
+
+    @Test void approvingOneRequestAutoRejectsOtherOverlappingPendingRequests(){
+        Booking chosen=pending("chosen","room-1","a");chosen.setTitle("Chosen");
+        Booking competing=pending("competing","room-1","b");competing.setTitle("Other");
+        when(bookings.findById("chosen")).thenReturn(Optional.of(chosen));
+        when(bookings.findById("competing")).thenReturn(Optional.of(competing));
+        when(bookings.findByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
+                "room-1",BookingStatus.PENDING,END,START,"chosen")).thenReturn(List.of(competing));
+        assertDoesNotThrow(() -> service.approve("chosen",admin()));
+        assertEquals(BookingStatus.APPROVED,chosen.getStatus());
+        assertEquals(BookingStatus.REJECTED,competing.getStatus());
+        assertEquals("Another booking for this room and overlapping time was approved.",competing.getAdminNote());
+        assertNotNull(competing.getRejectedAt());
+        verify(mailOutbox).bookingRejected(eq(competing),any(User.class));
+        verify(notifications).notifyUser(eq("b"),eq(NotificationType.BOOKING_REJECTED),anyString(),anyString(),
+                eq("BOOKING"),eq("competing"),eq("/my-bookings"));
     }
 
     @Test void approveCannotCreateTwoApprovedMeetingsInSameRoom(){
@@ -158,15 +175,15 @@ class MultiplePendingRoomBookingTest {
         BookingRequest fullDay=new BookingRequest("room-1","Full day workshop","",3,
                 LocalDateTime.of(2026,11,9,7,0),LocalDateTime.of(2026,11,9,18,0));
         assertDoesNotThrow(() -> service.create(fullDay,owner("a")));
-        verify(bookings).countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-1"),eq(BLOCKING),eq(fullDay.endAt()),eq(fullDay.startAt()));
+        verify(bookings).countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-1",BookingStatus.APPROVED,fullDay.endAt(),fullDay.startAt());
     }
 
     @Test void fullWorkingDayBlocksOtherRequestsInSameRoom(){
         BookingRequest fullDay=new BookingRequest("room-1","Full day workshop","",3,
                 LocalDateTime.of(2026,11,9,7,0),LocalDateTime.of(2026,11,9,18,0));
-        when(bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-1"),eq(BLOCKING),eq(fullDay.endAt()),eq(fullDay.startAt()))).thenReturn(1L);
+        when(bookings.countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-1",BookingStatus.APPROVED,fullDay.endAt(),fullDay.startAt())).thenReturn(1L);
         AppException error=assertThrows(AppException.class,() -> service.create(fullDay,owner("b")));
         assertEquals("ROOM_TIME_CONFLICT",error.getCode());
     }
@@ -175,8 +192,8 @@ class MultiplePendingRoomBookingTest {
         BookingRequest fullDay=new BookingRequest("room-2","Full day workshop","",3,
                 LocalDateTime.of(2026,11,9,7,0),LocalDateTime.of(2026,11,9,18,0));
         assertDoesNotThrow(() -> service.create(fullDay,owner("a")));
-        verify(bookings).countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
-                eq("room-2"),eq(BLOCKING),eq(fullDay.endAt()),eq(fullDay.startAt()));
+        verify(bookings).countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThan(
+                "room-2",BookingStatus.APPROVED,fullDay.endAt(),fullDay.startAt());
     }
 
     @Test void outsideBusinessHoursStillRejected(){

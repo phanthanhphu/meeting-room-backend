@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.domain.Sort;
+import org.springframework.dao.OptimisticLockingFailureException;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -155,9 +156,17 @@ public class BookingService {
                 throw AppException.conflict("ROOM_UNAVAILABLE","The room is not available.");
 
             LocalDateTime now=LocalDateTime.now(clock);
-            if(!b.getStartAt().isAfter(now))
-                throw AppException.badRequest("BOOKING_PAST","A meeting that has started or ended cannot be approved.");
-            validateTimeAndCapacity(room,b.getAttendeeCount(),b.getStartAt(),b.getEndAt());
+            // A request remains approvable through the end of its meeting date.
+            // Only ADMIN has the exception for meetings that have already started
+            // (or ended) today; ROOM_MANAGER retains the existing future-start rule.
+            // At the next calendar day, the PENDING expiry job cancels the request.
+            // Always enforce the date deadline in the API too, even if the expiry job
+            // has not run yet.
+            validateTimeAndCapacity(room,b.getAttendeeCount(),b.getStartAt(),b.getEndAt(),false);
+            if(b.getStartAt().toLocalDate().isBefore(now.toLocalDate()))
+                throw AppException.badRequest("BOOKING_PAST","The meeting date has passed; this request can no longer be approved.");
+            if(admin.getRole()!=Role.ADMIN && !b.getStartAt().isAfter(now))
+                throw AppException.badRequest("BOOKING_PAST","Only ADMIN may approve a meeting after its start time on the same day.");
             // Approval checks the room only. A user may have meetings in different
             // rooms at the same time; existing APPROVED bookings in THIS room block.
             if(countApprovedRoomConflicts(room.getId(),b.getStartAt(),b.getEndAt(),b.getId())>0)
@@ -174,6 +183,37 @@ public class BookingService {
             notifications.notifyBookingManagersExcept(admin.getId(),NotificationType.BOOKING_APPROVED,"Booking approved",
                     admin.getFullName()+" approved "+room.getName()+" · "+b.getTitle(),"BOOKING",b.getId(),"/approvals");
             mailOutbox.bookingApproved(b,admin);
+
+            // Competing requests may remain PENDING until one is approved. The
+            // approved meeting is the winner; all overlapping PENDING requests
+            // for THIS room are now rejected with an explicit reason.
+            String reason="Another booking for this room and overlapping time was approved.";
+            for(Booking competing : bookings.findByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
+                    room.getId(),BookingStatus.PENDING,b.getEndAt(),b.getStartAt(),b.getId())){
+                // Check the state again in case another operation already changed it.
+                Booking candidate=bookings.findById(competing.getId()).orElse(null);
+                if(candidate==null || candidate.getStatus()!=BookingStatus.PENDING ||
+                        !Objects.equals(candidate.getRoomId(),room.getId()) ||
+                        !candidate.getStartAt().isBefore(b.getEndAt()) ||
+                        !candidate.getEndAt().isAfter(b.getStartAt())) continue;
+                candidate.setStatus(BookingStatus.REJECTED);
+                candidate.setAdminNote(reason);
+                candidate.setRejectedAt(now);
+                try {
+                    candidate=bookings.save(candidate);
+                } catch(OptimisticLockingFailureException changedConcurrently){
+                    // Another editor already changed this request. Any edit that
+                    // still overlaps the approved room will fail its validation.
+                    continue;
+                }
+                addHistory(candidate,admin,BookingAction.REJECTED,reason);
+                notifications.notifyUser(candidate.getCreatedById(),NotificationType.BOOKING_REJECTED,
+                        "Conflicting booking request rejected",
+                        "Your request for "+candidate.getTitle()+" at "+room.getName()+
+                        " was rejected because another overlapping request was approved.",
+                        "BOOKING",candidate.getId(),"/my-bookings");
+                mailOutbox.bookingRejected(candidate,admin);
+            }
             socket.publish("BOOKING_CHANGED");
             return mapper.booking(b);
         }finally{
@@ -183,6 +223,11 @@ public class BookingService {
 
     public BookingResponse reject(String id,String reason,User admin){
         requireBookingManager(admin);
+        Booking initial=find(id);
+        return withUserBookingLock(initial.getCreatedById(), () -> withRoomBookingLock(initial.getRoomId(),
+                () -> rejectLocked(id,reason,admin)));
+    }
+    private BookingResponse rejectLocked(String id,String reason,User admin){
         Booking b=find(id);
         if(b.getStatus()!=BookingStatus.PENDING)
             throw AppException.badRequest("NOT_PENDING","Only PENDING bookings can be rejected.");
@@ -294,11 +339,11 @@ public class BookingService {
     private void validate(MeetingRoom room,BookingRequest req,String excludeId){
         if(room.getStatus()!=RoomStatus.AVAILABLE)
             throw AppException.badRequest("ROOM_UNAVAILABLE","The room is unavailable (maintenance or disabled).");
-        validateTimeAndCapacity(room,req.attendeeCount(),req.startAt(),req.endAt());
-        // Both PENDING and APPROVED reserve the room's requested time. Other rooms
-        // never block the user, even when their requests have already been approved.
-        if(countOccupiedRoomConflicts(room.getId(),req.startAt(),req.endAt(),excludeId)>0)
-            throw AppException.conflict("ROOM_TIME_CONFLICT","This room already has a pending or approved booking during the selected time.");
+        validateTimeAndCapacity(room,req.attendeeCount(),req.startAt(),req.endAt(),true);
+        // PENDING is a competing request, NOT a reservation. Multiple users may
+        // request an overlapping slot; only an APPROVED booking blocks the slot.
+        if(countApprovedRoomConflicts(room.getId(),req.startAt(),req.endAt(),excludeId)>0)
+            throw AppException.conflict("ROOM_TIME_CONFLICT","This room already has an approved booking during the selected time.");
     }
 
     private <T> T withUserBookingLock(String userId, java.util.function.Supplier<T> action) {
@@ -323,13 +368,6 @@ public class BookingService {
         return bookings.countByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(roomId,BookingStatus.APPROVED,end,start,excludeId);
     }
 
-    private long countOccupiedRoomConflicts(String roomId,LocalDateTime start,LocalDateTime end,String excludeId){
-        List<BookingStatus> blocking=List.of(BookingStatus.PENDING,BookingStatus.APPROVED);
-        if(excludeId==null)
-            return bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(roomId,blocking,end,start);
-        return bookings.countByRoomIdAndStatusInAndStartAtLessThanAndEndAtGreaterThanAndIdNot(roomId,blocking,end,start,excludeId);
-    }
-
     /** Anonymous busy slots, including other users' PENDING bookings. No private booking data. */
     public List<RoomOccupiedSlotResponse> occupied(LocalDate date,String excludeId,User actor){
         if(date==null) throw AppException.badRequest("DATE_REQUIRED","A booking date is required.");
@@ -349,11 +387,11 @@ public class BookingService {
                 .toList();
     }
 
-    private void validateTimeAndCapacity(MeetingRoom room,int attendees,LocalDateTime start,LocalDateTime end){
+    private void validateTimeAndCapacity(MeetingRoom room,int attendees,LocalDateTime start,LocalDateTime end,boolean requireFutureStart){
         LocalDateTime now=LocalDateTime.now(clock);
         if(start==null || end==null || !start.isBefore(end))
             throw AppException.badRequest("INVALID_TIME","Start time must be before end time.");
-        if(!start.isAfter(now))
+        if(requireFutureStart && !start.isAfter(now))
             throw AppException.badRequest("PAST_TIME","Booking start time must be in the future.");
         if(!start.toLocalDate().equals(end.toLocalDate()))
             throw AppException.badRequest("SAME_DAY_ONLY","Booking must start and end on the same day.");

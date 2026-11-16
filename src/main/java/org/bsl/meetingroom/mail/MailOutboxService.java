@@ -138,6 +138,39 @@ public class MailOutboxService {
                             link("/approvals",b.getId())),b,room,requester,actor,link("/approvals",b.getId())));
         });
     }
+    /** System expiry is distinct from a manual cancellation: no Outlook CANCEL ICS
+     * is needed for a request that has never been approved. */
+    public void bookingExpired(Booking b){
+        safely(()->{
+            MeetingRoom room=getRoom(b);
+            Optional<MailSenderIdentity> sender=config.senderForRoom(room);
+            if(sender.isEmpty()){log.warn("No enabled sender for expired booking {}",b.getId());return;}
+            User requester=users.findById(b.getCreatedById()).orElse(null);
+            String email=b.getCreatedByEmail()!=null && !b.getCreatedByEmail().isBlank() ?
+                    b.getCreatedByEmail() : (requester!=null?requester.getEmail():null);
+            String userUrl=link("/my-bookings",b.getId()),adminUrl=link("/approvals",b.getId());
+            enqueue("booking:"+b.getId()+":expired:user",b.getId(),"CANCELLED",sender.get(),email,
+                    personalized("CANCELLED","USER",BookingMailTemplates.autoExpired(b,room,requester,userUrl),
+                            b,room,requester,null,userUrl));
+            // Expiry is a mandatory administrative notice, independent of the
+            // manual-cancellation notification toggle.
+            Map<String,String> recipients=new LinkedHashMap<>();
+            for(String recipient:config.bookingRecipients())addRecipient(recipients,recipient);
+            for(String userId:new LinkedHashSet<>(room.getAssignedMailManagerIds())){
+                users.findById(userId).filter(u->u.isEnabled() && u.getRole()!=null && u.getRole().canManageBookings())
+                        .ifPresent(u->addRecipient(recipients,u.getEmail()));
+            }
+            for(User admin:users.findByRoleAndEnabledTrue(Role.ADMIN)) addRecipient(recipients,admin.getEmail());
+            BookingMailTemplates.Content template=personalized("CANCELLED","ADMIN",
+                    BookingMailTemplates.adminAutoExpired(b,room,requester,adminUrl),
+                    b,room,requester,null,adminUrl);
+            for(String recipient:recipients.values()){
+                enqueue("booking:"+b.getId()+":expired:admin:"+recipient.toLowerCase(Locale.ROOT),
+                        b.getId(),"CANCELLED",sender.get(),recipient,template);
+            }
+        });
+    }
+
     private void safely(Runnable action){
         if(!config.isMailEnabled())return;
         try{action.run();}catch(RuntimeException e){

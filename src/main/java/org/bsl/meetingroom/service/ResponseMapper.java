@@ -50,7 +50,7 @@ public class ResponseMapper {
                 b.getCancelledAt(),b.getCreatedAt(),b.getUpdatedAt());
     }
     public HistoryResponse history(BookingHistory h){
-        User actor=users.findById(h.getActorId()).orElse(null);
+        User actor=h.getActorId()==null?null:users.findById(h.getActorId()).orElse(null);
         return new HistoryResponse(h.getId(),h.getAction(),user(actor),h.getNote(),h.getCreatedAt());
     }
 }

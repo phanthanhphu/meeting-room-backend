@@ -53,6 +53,23 @@ public final class BookingMailTemplates {
                 "Dear "+safe(name)+",","The following meeting room booking has been <strong>cancelled</strong>.",
                 userDetails(b,room),"If the meeting had been approved, the Outlook invitation has been cancelled as well.",url,"View Booking Details"));
     }
+    /** Unapproved requests are cancelled by the midnight expiration job. */
+    public static Content autoExpired(Booking b,MeetingRoom room,User requester,String url){
+        String name=requester==null?b.getCreatedByAccount():requester.getFullName();
+        return new Content(subject("[Meeting Room] Unapproved request expired - ",b),
+                wrap("BOOKING REQUEST EXPIRED","CANCELLED","#B91C1C",
+                "Dear "+safe(name)+",",
+                "Your booking request was <strong>automatically cancelled</strong> because the meeting date passed before it was approved.",
+                userDetails(b,room),"Please create a new booking request for a future date if needed.",url,"View My Bookings"));
+    }
+    public static Content adminAutoExpired(Booking b,MeetingRoom room,User requester,String url){
+        String name=requester==null?b.getCreatedByAccount():requester.getFullName();
+        return new Content(subject("[Meeting Room Admin] Unapproved request expired - ",b),
+                wrap("AUTO-CANCELLED BOOKING REQUEST","CANCELLED","#B91C1C",
+                "Dear Room Manager,",
+                "A pending booking was automatically cancelled because its meeting date passed without approval.",
+                details(b,room,name,null),"No action is required. This request is no longer awaiting approval.",url,"View Booking"));
+    }
     public static Content adminApproved(Booking b,MeetingRoom room,User requester,User manager,String url){
         String name=requester==null?b.getCreatedByAccount():requester.getFullName();
         return new Content(subject("[Meeting Room Admin] Approved booking - ",b),wrap("BOOKING ADMIN NOTIFICATION","APPROVED","#15803D",

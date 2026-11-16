@@ -32,6 +32,9 @@ public interface BookingRepository extends MongoRepository<Booking,String>{
     List<Booking> findAllByOrderByStartAtDesc();
     List<Booking> findByStatusOrderByStartAtAsc(BookingStatus status);
     List<Booking> findByStatusAndEndAtBefore(BookingStatus status, LocalDateTime time);
+    List<Booking> findByStatusAndStartAtBefore(BookingStatus status, LocalDateTime time);
+    List<Booking> findByRoomIdAndStatusAndStartAtLessThanAndEndAtGreaterThanAndIdNot(
+            String roomId, BookingStatus status, LocalDateTime endAt, LocalDateTime startAt, String id);
     List<Booking> findByStatusInAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(
             Collection<BookingStatus> statuses, LocalDateTime endAt, LocalDateTime startAt);
 
