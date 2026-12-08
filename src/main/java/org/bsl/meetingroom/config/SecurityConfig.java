@@ -1,6 +1,7 @@
 package org.bsl.meetingroom.config;
 
 import org.bsl.meetingroom.security.JwtAuthFilter;
+import org.bsl.meetingroom.i18n.Messages;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -53,13 +54,13 @@ public class SecurityConfig {
                             res.setStatus(HttpStatus.UNAUTHORIZED.value());
                             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             res.setCharacterEncoding("UTF-8");
-                            res.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\"Authentication required\",\"details\":[]}");
+                            res.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\""+Messages.text("Authentication required", Messages.negotiate(req.getHeader("Accept-Language")))+"\",\"details\":[],\"messageEn\":\"Authentication required\",\"messageVi\":\""+Messages.text("Authentication required", java.util.Locale.forLanguageTag("vi"))+"\",\"detailsEn\":[],\"detailsVi\":[]}");
                         })
                         .accessDeniedHandler((req,res,error) -> {
                             res.setStatus(HttpStatus.FORBIDDEN.value());
                             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             res.setCharacterEncoding("UTF-8");
-                            res.getWriter().write("{\"code\":\"FORBIDDEN\",\"message\":\"Insufficient permission\",\"details\":[]}");
+                            res.getWriter().write("{\"code\":\"FORBIDDEN\",\"message\":\""+Messages.text("Insufficient permission", Messages.negotiate(req.getHeader("Accept-Language")))+"\",\"details\":[],\"messageEn\":\"Insufficient permission\",\"messageVi\":\""+Messages.text("Insufficient permission", java.util.Locale.forLanguageTag("vi"))+"\",\"detailsEn\":[],\"detailsVi\":[]}");
                         }))
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth

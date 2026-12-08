@@ -96,8 +96,8 @@ public class AdminMailController {
     public void resetTemplateEditor(@PathVariable String event,@PathVariable String audience){
         templateEditor.reset(event,audience);
     }
-    @PostMapping("/outbox/process") public ProcessNowResponse processNow(){
+    @PostMapping("/outbox/process") public ProcessNowResponse processNow(jakarta.servlet.http.HttpServletRequest request){
         int count=deliveryJob.processPendingNow();
-        return new ProcessNowResponse(count,count==0?"No due emails, or worker is already processing them.":"Delivery attempted. Check SENT/RETRY/FAILED in history.");
+        return new ProcessNowResponse(count,org.bsl.meetingroom.i18n.Messages.text(count==0?"No due emails, or worker is already processing them.":"Delivery attempted. Check SENT/RETRY/FAILED in history.",org.bsl.meetingroom.i18n.Messages.negotiate(request.getHeader("Accept-Language"))));
     }
 }

@@ -203,16 +203,28 @@ public class MailTemplateEditorService {
     }
     public BookingMailTemplates.Content apply(String event,String audience,BookingMailTemplates.Content original,
             Booking b,MeetingRoom room,User requester,User actor,String defaultLink,String websiteUrl){
+        return applyInternal(event,audience,original,b,room,requester,actor,defaultLink,websiteUrl,false);
+    }
+    public BookingMailTemplates.Content applyForDelivery(String event,String audience,BookingMailTemplates.Content original,
+            Booking b,MeetingRoom room,User requester,User actor,String defaultLink,String websiteUrl){
+        return applyInternal(event,audience,original,b,room,requester,actor,defaultLink,websiteUrl,true);
+    }
+    private BookingMailTemplates.Content applyInternal(String event,String audience,BookingMailTemplates.Content original,
+            Booking b,MeetingRoom room,User requester,User actor,String defaultLink,String websiteUrl,boolean bilingual){
         String ev=event(event),aud=audience(audience);
         Optional<MailTemplateCustomization> stored=repository.findById(key(ev,aud));
-        if(stored.isEmpty())return original; // safe before initial seeding completes
+        if(stored.isEmpty())return bilingual?BilingualMail.render(original,Set.of()):original;
         Map<String,String> defaults=defaultFields(ev,aud);
         Map<String,String> fullFields=withDefaults(defaults,stored.get().getFields());
         // Render from the saved fields, not a diff against Java defaults. Even fields that
         // match defaults in MongoDB must win over hard-coded source text (e.g. the DB value
         // "Date" must not be replaced by the original HTML literal "DATE").
         Map<String,String> values=tokens(b,room,requester,actor,defaultLink,websiteUrl,ev);
-        return applyFields(original,fullFields,values,defaultButtonLabel(ev,aud));
+        Map<String,String> changes=onlyChanged(fullFields,defaults);
+        boolean expired=bilingual && original.subject().contains("Unapproved request expired - ");
+        BookingMailTemplates.Content rendered=applyFields(original,expired?changes:fullFields,values,
+                expired && aud.equals("USER")?"View My Bookings":defaultButtonLabel(ev,aud));
+        return bilingual?BilingualMail.render(rendered,changes.keySet()):rendered;
     }
     private static BookingMailTemplates.Content applyFields(BookingMailTemplates.Content source,Map<String,String> config,
                                                             Map<String,String> vars,String defaultButtonText){
@@ -343,11 +355,13 @@ public class MailTemplateEditorService {
         BookingMailTemplates.Content user=aud.equals("USER")?
             applyFields(sample.user(),fields,tokens(sample.booking(),sample.room(),sample.requester(),sample.manager(),
                 sample.userUrl(),url,ev),defaultButtonLabel(ev,aud)):
-            apply(ev,"USER",sample.user(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.userUrl(),url);
+            applyForDelivery(ev,"USER",sample.user(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.userUrl(),url);
         BookingMailTemplates.Content admin=aud.equals("ADMIN")?
             applyFields(sample.admin(),fields,tokens(sample.booking(),sample.room(),sample.requester(),sample.manager(),
                 sample.adminUrl(),url,ev),defaultButtonLabel(ev,aud)):
-            apply(ev,"ADMIN",sample.admin(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.adminUrl(),url);
+            applyForDelivery(ev,"ADMIN",sample.admin(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.adminUrl(),url);
+        if(aud.equals("USER")) user=BilingualMail.render(user,onlyChanged(fields,defaultFields(ev,aud)).keySet());
+        else admin=BilingualMail.render(admin,onlyChanged(fields,defaultFields(ev,aud)).keySet());
         String icon="data:image/png;base64,"+Base64.getEncoder().encodeToString(BookingMailTemplates.brandIconBytes());
         return new TemplatePreviewResponse(ev,user.subject(),BookingMailTemplates.browserPreviewHtml(user.html(),icon),
             admin.subject(),BookingMailTemplates.browserPreviewHtml(admin.html(),icon));
@@ -355,8 +369,8 @@ public class MailTemplateEditorService {
     public TemplatePreviewResponse preview(String event,String site){
         PreviewSample sample=sample(event(event),site);
         String url=Objects.toString(site,"");
-        BookingMailTemplates.Content user=apply(sample.event(),"USER",sample.user(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.userUrl(),url);
-        BookingMailTemplates.Content admin=apply(sample.event(),"ADMIN",sample.admin(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.adminUrl(),url);
+        BookingMailTemplates.Content user=applyForDelivery(sample.event(),"USER",sample.user(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.userUrl(),url);
+        BookingMailTemplates.Content admin=applyForDelivery(sample.event(),"ADMIN",sample.admin(),sample.booking(),sample.room(),sample.requester(),sample.manager(),sample.adminUrl(),url);
         String icon="data:image/png;base64,"+Base64.getEncoder().encodeToString(BookingMailTemplates.brandIconBytes());
         return new TemplatePreviewResponse(sample.event(),user.subject(),BookingMailTemplates.browserPreviewHtml(user.html(),icon),
                 admin.subject(),BookingMailTemplates.browserPreviewHtml(admin.html(),icon));

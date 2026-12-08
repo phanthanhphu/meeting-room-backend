@@ -78,5 +78,10 @@ public final class Dtos {
     public record UnreadNotificationCountResponse(long count) {}
     public record CalendarQuery(LocalDate from, LocalDate to) {}
     public record DashboardResponse(long rooms,long pending,long approvedToday,long myUpcoming,long users) {}
-    public record ApiError(String code,String message,LocalDateTime timestamp,List<String> details) {}
+    public record ApiError(String code,String message,LocalDateTime timestamp,List<String> details,
+                           String messageEn,String messageVi,List<String> detailsEn,List<String> detailsVi) {
+        public ApiError(String code,String message,LocalDateTime timestamp,List<String> details) {
+            this(code,message,timestamp,details,message,message,details,details);
+        }
+    }
 }

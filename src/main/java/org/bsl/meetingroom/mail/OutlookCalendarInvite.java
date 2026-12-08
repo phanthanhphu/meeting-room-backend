@@ -30,11 +30,11 @@ public final class OutlookCalendarInvite {
         String location = value(room.getName()) + (room.getLocation() == null || room.getLocation().isBlank()
                 ? "" : " - " + room.getLocation());
         // Keep calendar description concise and aligned with user-facing email.
-        String description = "Meeting room: " + value(room.getName());
+        String description = "Meeting room: " + value(room.getName()) + "\nPhòng họp: " + value(room.getName());
         // Outlook may display calendar DESCRIPTION instead of the HTML email body.
         // Put the same website deep link here as well, without internal Booking ID.
         if (bookingUrl != null && bookingUrl.matches("(?i)^https?://[^\\s<>]+$")) {
-            description += "\\nView booking: " + bookingUrl;
+            description += "\nView booking: " + bookingUrl + "\nXem lịch đặt: " + bookingUrl;
         }
         StringBuilder out = new StringBuilder();
         line(out, "BEGIN:VCALENDAR");

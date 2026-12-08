@@ -59,8 +59,8 @@ public class MailOutboxService {
     }
     private BookingMailTemplates.Content personalized(String event,String audience,BookingMailTemplates.Content original,
             Booking b,MeetingRoom room,User requester,User actor,String originalLink){
-        if(templateEditor==null)return original;
-        return templateEditor.apply(event,audience,original,b,room,requester,actor,originalLink,
+        if(templateEditor==null)return BilingualMail.render(original,Set.of());
+        return templateEditor.applyForDelivery(event,audience,original,b,room,requester,actor,originalLink,
                 config.bookingWebsiteUrl(appUrl));
     }
     private static void addRecipient(Map<String,String> recipients,String email){
@@ -185,7 +185,7 @@ public class MailOutboxService {
         if(target==null || !target.matches("(?i)^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$") || target.length()>254)
             throw AppException.badRequest("INVALID_TEST_RECIPIENT","Please supply a valid test recipient email.");
         MailSenderIdentity from=config.requireEnabledSender(senderId);
-        enqueue("test:"+UUID.randomUUID(),null,"TEST",from,target,BookingMailTemplates.test(admin.getFullName()));
+        enqueue("test:"+UUID.randomUUID(),null,"TEST",from,target,BilingualMail.render(BookingMailTemplates.test(admin.getFullName()),Set.of()));
     }
     private void enqueue(String key,String bookingId,String type,MailSenderIdentity from,String email,BookingMailTemplates.Content template){
         enqueue(key,bookingId,type,from,email,template,null,null);
