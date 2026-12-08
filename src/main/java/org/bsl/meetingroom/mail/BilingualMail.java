@@ -48,7 +48,7 @@ final class BilingualMail {
         Map.entry("This test email confirms that the configured SMTP sender has been accepted by the mail service.","Email thử nghiệm xác nhận dịch vụ thư đã chấp nhận người gửi SMTP được cấu hình."),
         Map.entry("No booking was created or changed.","Không có lịch đặt nào được tạo hoặc thay đổi."),
         Map.entry("Meeting","Cuộc họp"),
-        Map.entry("Meeting Title","Tiêu đề cuộc họp"),
+        Map.entry("Subject","Chủ đề"),
         Map.entry("DATE","NGÀY"),
         Map.entry("Date","Ngày"),
         Map.entry("TIME","GIỜ"),
@@ -79,7 +79,29 @@ final class BilingualMail {
         Map.entry("[Meeting Room Admin] Cancelled booking - ","Đã hủy lịch"),
         Map.entry("[Meeting Room] Booking approved - ","Đã duyệt lịch"),
         Map.entry("[Meeting Room] Booking rejected - ","Đã từ chối lịch"));
-    private static final List<String> PARTS = List.of("brandTitle","brandSubtitle","heading","statusLabel","greeting","intro","outro","detailsTitle","meetingTitleLabel","dateLabel","timeLabel","roomLabel","locationLabel","requestedByLabel","purposeLabel","attendeesLabel","processedByLabel","rejectionReasonLabel","footer","button");
+    private static final List<String> PARTS = List.of("brandTitle","brandSubtitle","heading","statusLabel","greeting","intro","outro","detailsTitle","meetingTitleLabel","dateLabel","timeLabel","roomLabel","locationLabel","locationValue","requestedByLabel","purposeLabel","attendeesLabel","processedByLabel","rejectionReasonLabel","footer","button");
+    /** Upgrade only the old standard meeting-subject labels; keep custom labels and data. */
+    static String normalizeSubjectLabel(String part, String value) {
+        if (part.equals("meetingTitleLabel") || part.equals("detailsTitle")) {
+            if (value.equals("Meeting Title") || value.equals("Meeting Title / Tiêu đề cuộc họp")) return "Subject";
+            if (part.equals("detailsTitle") && (value.equals("Meeting") || value.equals("Meeting / Cuộc họp"))) return "Subject";
+        }
+        return value;
+    }
+    // Recognize only exact, well-known labels, including older customized templates.
+    private static String legacyLabel(String part, String plain) {
+        if (part.equals("detailsTitle") || part.equals("meetingTitleLabel")) {
+            if (plain.equalsIgnoreCase("Subject") || plain.equalsIgnoreCase("Suject")) return "Chủ đề";
+        }
+        if (part.equals("locationLabel") && plain.equalsIgnoreCase("Factory")) return "Nhà máy";
+        return null;
+    }
+    private static String factoryLocation(String plain) {
+        // Only translate a standalone factory designation; leave arbitrary location names untouched.
+        Matcher m=Pattern.compile("(?i)^Factory(?:\\s+([A-Z]|[0-9]+[A-Z]?))?$").matcher(plain);
+        if (!m.matches()) return null;
+        return "Nhà máy"+(m.group(1)==null?"":" "+m.group(1));
+    }
     static BookingMailTemplates.Content render(BookingMailTemplates.Content source, Set<String> custom) {
         String html=source.html(),subject=source.subject();
         if (!custom.contains("subject")) {
@@ -89,11 +111,12 @@ final class BilingualMail {
             }
         }
         for(String part:PARTS) {
-            if(custom.contains(part) || (part.equals("button") && custom.contains("buttonText"))) continue;
+            if(part.equals("button") && custom.contains("buttonText")) continue;
             String start="<!--mail:"+part+"-->",end="<!--/mail:"+part+"-->";
             int at=html.indexOf(start); if(at<0) continue; int from=at+start.length(),to=html.indexOf(end,from); if(to<0) continue;
             String raw=html.substring(from,to),updated=raw;
             if(part.equals("button")) {
+                if(custom.contains(part)) continue;
                 for(String label:List.of("View Booking Details","View My Bookings","View My Booking","Review Booking","View Booking")) {
                     // Replace visible button text only, never href/URL or arbitrary user content.
                     if(raw.contains(">"+label+" &gt;") || raw.contains(">"+label+" &#8594;")) {
@@ -103,7 +126,16 @@ final class BilingualMail {
                 }
             } else {
                 String plain=HtmlUtils.htmlUnescape(raw.replaceAll("(?i)<br\\s*/?>"," ").replaceAll("(?s)<[^>]*>","")).trim();
-                String vi=TEXT.get(plain);
+                String normalized=normalizeSubjectLabel(part,plain);
+                if (!normalized.equals(plain)) {
+                    raw=raw.replace(BookingMailTemplates.safe(plain),BookingMailTemplates.safe(normalized));
+                    plain=normalized;
+                    updated=raw;
+                }
+                String knownLabel=legacyLabel(part,plain);
+                // Preserve arbitrary custom text, but localize the exact legacy labels above.
+                if(custom.contains(part) && knownLabel==null) continue;
+                String vi=knownLabel!=null?knownLabel:(part.equals("locationValue")?factoryLocation(plain):TEXT.get(plain));
                 if(vi==null && part.equals("greeting") && plain.startsWith("Dear ") && plain.endsWith(",")) vi="Kính gửi "+plain.substring(5);
                 if(vi!=null) {
                     String addition=(Set.of("intro","outro","footer","greeting").contains(part)?"<br>":" / ")+BookingMailTemplates.safe(vi);
@@ -111,7 +143,11 @@ final class BilingualMail {
                     Matcher m=Pattern.compile("(?s)([^<>]+)(?=</[^>]+>(?:\\s*</[^>]+>)*\\s*$)").matcher(raw);
                     int pos=-1; while(m.find())pos=m.end();
                     if(pos<0 && !raw.contains("<"))pos=raw.length();
-                    if(pos>=0) updated=raw.substring(0,pos)+addition+raw.substring(pos);
+                    if(pos>=0) {
+                        updated=raw.substring(0,pos)+addition+raw.substring(pos);
+                        if(knownLabel!=null && plain.equalsIgnoreCase("Suject"))
+                            updated=updated.replaceFirst("(?i)Suject(?= / )", "Subject");
+                    }
                 }
             }
             html=html.substring(0,from)+updated+html.substring(to);

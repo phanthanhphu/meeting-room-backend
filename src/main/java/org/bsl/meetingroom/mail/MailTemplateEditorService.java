@@ -44,7 +44,7 @@ public class MailTemplateEditorService {
             Map.entry("purposeValue","{purpose}"), Map.entry("attendeesValue","{attendees}"),
             Map.entry("processedByValue","{managerName}"),Map.entry("rejectionReasonValue","{adminNote}"));
     private static final Map<String,String> DEFAULT_DETAIL_LABELS=Map.ofEntries(
-            Map.entry("meetingTitleLabel","Meeting Title"),Map.entry("dateLabel","Date"),
+            Map.entry("meetingTitleLabel","Subject"),Map.entry("dateLabel","Date"),
             Map.entry("timeLabel","Time"),Map.entry("roomLabel","Meeting Room"),
             Map.entry("locationLabel","Location"),Map.entry("requestedByLabel","Requested By"),
             Map.entry("purposeLabel","Purpose"),Map.entry("attendeesLabel","Attendees"),
@@ -85,7 +85,7 @@ public class MailTemplateEditorService {
         Map<String,String> merged=new LinkedHashMap<>(defaults);
         if(stored!=null){
             for(String field:FIELDS){
-                if(stored.get(field)!=null)merged.put(field,stored.get(field));
+                if(stored.get(field)!=null)merged.put(field,BilingualMail.normalizeSubjectLabel(field,stored.get(field)));
             }
         }
         return merged;
@@ -138,7 +138,7 @@ public class MailTemplateEditorService {
         String style=switch(field){
             case "brandTitle" -> "font-size:15px;font-weight:700;letter-spacing:0.3px;";
             case "brandSubtitle" -> "font-size:11px;color:#C8D9E8;margin-top:4px;";
-            case "heading" -> "font-size:23px;line-height:1.25;font-weight:700;color:#153A5B;margin-bottom:12px;";
+            case "heading" -> "font-size:16px;line-height:1.25;font-weight:700;color:#153A5B;margin-bottom:12px;white-space:nowrap;";
             case "detailsTitle" -> "color:#64748B;font-size:11px;letter-spacing:0.7px;font-weight:700;margin-bottom:6px;";
             default -> "";
         };

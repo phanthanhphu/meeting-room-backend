@@ -148,7 +148,7 @@ public final class BookingMailTemplates {
         String location=safe(room==null?null:room.getLocation());
         return "<table role='presentation' width='100%' cellspacing='0' cellpadding='0' border='0' style='width:100%;border-collapse:collapse;border:1px solid #E1E9F0;'>"+
                 "<tr><td colspan='2' bgcolor='#F6F9FC' style='padding:17px 18px 15px;background:#F6F9FC;'>"+
-                part("detailsTitle","<div style='color:#64748B;font-size:11px;letter-spacing:0.7px;font-weight:700;margin-bottom:6px;'>Meeting</div>")+
+                part("detailsTitle","<div style='color:#64748B;font-size:11px;letter-spacing:0.7px;font-weight:700;margin-bottom:6px;'>Subject</div>")+
                 part("meetingTitleValue","<div style='color:#173653;font-size:17px;font-weight:700;line-height:1.35;'>"+title+"</div>")+"</td></tr>"+
                 "<tr><td width='50%' valign='top' style='padding:15px 18px;border-top:1px solid #E1E9F0;border-right:1px solid #E1E9F0;'>"+
                 part("dateLabel","<div style='color:#64748B;font-size:11px;margin-bottom:5px;'>DATE</div>")+
@@ -172,7 +172,7 @@ public final class BookingMailTemplates {
         rows.append(tr("location","Location",room==null?null:room.getLocation()));
         rows.append(tr("date","Date",b.getStartAt().format(DATE)));
         rows.append(tr("time","Time",b.getStartAt().format(TIME)+" - "+b.getEndAt().format(TIME)));
-        rows.append(tr("meetingTitle","Meeting Title",b.getTitle()));
+        rows.append(tr("meetingTitle","Subject",b.getTitle()));
         rows.append(tr("purpose","Purpose",b.getPurpose()));
         rows.append(tr("attendees","Attendees",String.valueOf(b.getAttendeeCount())));
         if(manager!=null) rows.append(tr("processedBy","Processed By",manager.getFullName()));
@@ -210,9 +210,11 @@ public final class BookingMailTemplates {
                 "<td style='padding-left:12px;color:#FFFFFF;'>"+part("brandTitle","<div style='font-size:15px;font-weight:700;letter-spacing:0.3px;'>Meeting Room Booking</div>")+
                 part("brandSubtitle","<div style='font-size:11px;color:#C8D9E8;margin-top:4px;'>AUTOMATED NOTIFICATION</div>")+"</td></tr></table></td></tr>"+
                 "<tr><td style='padding:24px 27px 20px;'>"+
-                part("heading","<div style='font-size:23px;line-height:1.25;font-weight:700;color:#153A5B;margin-bottom:12px;'>"+safe(title)+"</div>")+
-                part("statusLabel","<table role='presentation' cellspacing='0' cellpadding='0' border='0' width='100%' style='border-collapse:collapse;margin:0 0 20px;'>"+
-                "<tr><td align='center' valign='middle' bgcolor='#F8FAFD' style='padding:12px 14px;border-left:4px solid "+color+";background-color:#F8FAFD;color:"+color+";font-size:12px;font-weight:700;letter-spacing:0.2px;text-align:center;vertical-align:middle;'>"+safe(status)+"</td></tr></table>")+
+                part("heading","<div style='font-size:16px;line-height:1.25;font-weight:700;color:#153A5B;margin-bottom:12px;white-space:nowrap;'>"+safe(title)+"</div>")+
+                part("statusLabel","<table role='presentation' cellspacing='0' cellpadding='0' border='0' width='100%' style='width:100%;border-collapse:collapse;'>"+
+                "<tr><td style='padding:0 0 16px;'>"+
+                "<table role='presentation' cellspacing='0' cellpadding='0' border='0' width='100%' style='width:100%;border-collapse:collapse;'>"+
+                "<tr><td height='48' align='center' valign='middle' bgcolor='#F8FAFD' style='height:48px;padding:0 14px;border-left:4px solid "+color+";border-right:4px solid #F8FAFD;background-color:#F8FAFD;color:"+color+";font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.2px;text-align:center;vertical-align:middle;'>"+safe(status)+"</td></tr></table></td></tr></table>")+
                 part("greeting","<p style='margin:0 0 11px;font-size:14px;line-height:1.5;color:#27384A;'>"+salutation+"</p>")+
                 part("intro","<p style='margin:0 0 21px;font-size:14px;line-height:1.65;color:#27384A;'>"+intro+"</p>")+
                 details+
