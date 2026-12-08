@@ -49,9 +49,7 @@ final class BilingualMail {
         Map.entry("No booking was created or changed.","Không có lịch đặt nào được tạo hoặc thay đổi."),
         Map.entry("Meeting","Cuộc họp"),
         Map.entry("Subject","Chủ đề"),
-        Map.entry("DATE","NGÀY"),
         Map.entry("Date","Ngày"),
-        Map.entry("TIME","GIỜ"),
         Map.entry("Time","Giờ"),
         Map.entry("Meeting Room","Phòng họp"),
         Map.entry("Location","Địa điểm"),
@@ -88,12 +86,26 @@ final class BilingualMail {
         }
         return value;
     }
+    // Normalize only standard legacy date/time labels; leave custom wording and values alone.
+    static String normalizeDateTimeLabel(String part, String value) {
+        if (part.equals("dateLabel")) {
+            if (value.equals("DATE")) return "Date";
+            if (value.equals("DATE / NGÀY") || value.equals("Date / NGÀY") || value.equals("DATE / Ngày")) return "Date / Ngày";
+        }
+        if (part.equals("timeLabel")) {
+            if (value.equals("TIME")) return "Time";
+            if (value.equals("TIME / GIỜ") || value.equals("Time / GIỜ") || value.equals("TIME / Giờ")) return "Time / Giờ";
+        }
+        return value;
+    }
     // Recognize only exact, well-known labels, including older customized templates.
     private static String legacyLabel(String part, String plain) {
         if (part.equals("detailsTitle") || part.equals("meetingTitleLabel")) {
             if (plain.equalsIgnoreCase("Subject") || plain.equalsIgnoreCase("Suject")) return "Chủ đề";
         }
         if (part.equals("locationLabel") && plain.equalsIgnoreCase("Factory")) return "Nhà máy";
+        if (part.equals("dateLabel") && plain.equals("Date")) return "Ngày";
+        if (part.equals("timeLabel") && plain.equals("Time")) return "Giờ";
         return null;
     }
     private static String factoryLocation(String plain) {
@@ -126,7 +138,7 @@ final class BilingualMail {
                 }
             } else {
                 String plain=HtmlUtils.htmlUnescape(raw.replaceAll("(?i)<br\\s*/?>"," ").replaceAll("(?s)<[^>]*>","")).trim();
-                String normalized=normalizeSubjectLabel(part,plain);
+                String normalized=normalizeDateTimeLabel(part,normalizeSubjectLabel(part,plain));
                 if (!normalized.equals(plain)) {
                     raw=raw.replace(BookingMailTemplates.safe(plain),BookingMailTemplates.safe(normalized));
                     plain=normalized;
@@ -134,7 +146,7 @@ final class BilingualMail {
                 }
                 String knownLabel=legacyLabel(part,plain);
                 // Preserve arbitrary custom text, but localize the exact legacy labels above.
-                if(custom.contains(part) && knownLabel==null) continue;
+                if(custom.contains(part) && knownLabel==null) { html=html.substring(0,from)+updated+html.substring(to); continue; }
                 String vi=knownLabel!=null?knownLabel:(part.equals("locationValue")?factoryLocation(plain):TEXT.get(plain));
                 if(vi==null && part.equals("greeting") && plain.startsWith("Dear ") && plain.endsWith(",")) vi="Kính gửi "+plain.substring(5);
                 if(vi!=null) {

@@ -151,10 +151,10 @@ public final class BookingMailTemplates {
                 part("detailsTitle","<div style='color:#64748B;font-size:11px;letter-spacing:0.7px;font-weight:700;margin-bottom:6px;'>Subject</div>")+
                 part("meetingTitleValue","<div style='color:#173653;font-size:17px;font-weight:700;line-height:1.35;'>"+title+"</div>")+"</td></tr>"+
                 "<tr><td width='50%' valign='top' style='padding:15px 18px;border-top:1px solid #E1E9F0;border-right:1px solid #E1E9F0;'>"+
-                part("dateLabel","<div style='color:#64748B;font-size:11px;margin-bottom:5px;'>DATE</div>")+
+                part("dateLabel","<div style='color:#64748B;font-size:11px;margin-bottom:5px;'>Date</div>")+
                 part("dateValue","<div style='font-size:14px;font-weight:bold;color:#173653;'>"+date+"</div>")+"</td>"+
                 "<td width='50%' valign='top' style='padding:15px 18px;border-top:1px solid #E1E9F0;'>"+
-                part("timeLabel","<div style='color:#64748B;font-size:11px;margin-bottom:5px;'>TIME</div>")+
+                part("timeLabel","<div style='color:#64748B;font-size:11px;margin-bottom:5px;'>Time</div>")+
                 part("timeValue","<div style='font-size:14px;font-weight:bold;color:#173653;'>"+time+"</div>")+"</td></tr>"+
                 "<tr><td colspan='2' style='padding:13px 18px;border-top:1px solid #E1E9F0;font-size:13px;line-height:1.6;'>"+
                 part("roomLabel","<div style='color:#64748B;'>Meeting Room</div>")+

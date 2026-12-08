@@ -147,7 +147,7 @@ class MailTemplateEditorServiceTest {
     }
     @Test void savedDefaultCaseWinsOverHardcodedHtmlEvenWhenNothingCustomized(){
         var fields=editor.getEditor("CREATED","USER","https://meeting.example.com").fields();
-        // The source template may have uppercase labels; the DB text must be authoritative.
+        // The default source and saved standard labels use title case.
         var saved=new LinkedHashMap<>(fields);
         saved.put("dateLabel","Date");
         saved.put("timeLabel","Time");
@@ -155,7 +155,7 @@ class MailTemplateEditorServiceTest {
             .thenReturn(Optional.of(new MailTemplateCustomization("CREATED_USER",saved)));
         Booking b=booking();MeetingRoom r=room();
         var original=BookingMailTemplates.pendingConfirmation(b,r,null,"https://meeting.example.com/bookings/1");
-        assertTrue(original.html().contains(">DATE</div>"));
+        assertTrue(original.html().contains(">Date</div>"));
         var delivered=editor.apply("CREATED","USER",original,b,r,null,null,
             "https://meeting.example.com/bookings/1","https://meeting.example.com");
         assertTrue(delivered.html().contains(">Date</div>"));
@@ -175,7 +175,7 @@ class MailTemplateEditorServiceTest {
         fields.put("locationLabel","Location Name");
         fields.put("locationValue","At {location}");
         when(repository.findById("CREATED_USER"))
-            .thenReturn(Optional.of(new MailTemplateCustomization("CREATED_USER",saved)));
+            .thenReturn(Optional.of(new MailTemplateCustomization("CREATED_USER",fields)));
         var preview=editor.preview("CREATED","https://meeting.example.com");
         assertTrue(preview.userHtml().contains(">Subject</div>"));
         assertTrue(preview.userHtml().contains(">Meeting Date</div>"));

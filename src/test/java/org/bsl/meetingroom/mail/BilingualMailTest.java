@@ -50,4 +50,31 @@ class BilingualMailTest {
         assertEquals(html,BilingualMail.render(new BookingMailTemplates.Content("Test",html),
             Set.of("locationValue")).html());
     }
+    @Test void localizesSavedDateAndTimeLabelsDespiteCustomFlag() {
+        String html=BookingMailTemplates.part("dateLabel","<div>Date</div>")
+            +BookingMailTemplates.part("timeLabel","<div>Time</div>")
+            +BookingMailTemplates.part("dateValue","06/11/2026")
+            +BookingMailTemplates.part("timeValue","09:00 - 10:30");
+        var result=BilingualMail.render(new BookingMailTemplates.Content("Test",html),Set.of("dateLabel","timeLabel"));
+        assertTrue(result.html().contains("<div>Date / Ngày</div>"));
+        assertTrue(result.html().contains("<div>Time / Giờ</div>"));
+        assertTrue(result.html().contains("<!--mail:dateValue-->06/11/2026<!--/mail:dateValue-->"));
+        assertTrue(result.html().contains("<!--mail:timeValue-->09:00 - 10:30<!--/mail:timeValue-->"));
+        assertEquals(result.html(),BilingualMail.render(result,Set.of("dateLabel","timeLabel")).html());
+    }
+    @Test void normalizesLegacyCapitalizationAndPreservesCustomDateTimeLabels() {
+        String html=BookingMailTemplates.part("dateLabel","<div>DATE</div>")
+            +BookingMailTemplates.part("timeLabel","<div>TIME</div>");
+        var result=BilingualMail.render(new BookingMailTemplates.Content("Test",html),Set.of("dateLabel","timeLabel"));
+        assertTrue(result.html().contains("<div>Date / Ngày</div>"));
+        assertTrue(result.html().contains("<div>Time / Giờ</div>"));
+        String oldBilingual=BookingMailTemplates.part("dateLabel","<div>DATE / NGÀY</div>")
+            +BookingMailTemplates.part("timeLabel","<div>TIME / GIỜ</div>");
+        var normalized=BilingualMail.render(new BookingMailTemplates.Content("Test",oldBilingual),Set.of("dateLabel","timeLabel"));
+        assertEquals(result.html(),normalized.html());
+        assertEquals(normalized.html(),BilingualMail.render(normalized,Set.of()).html());
+        String custom=BookingMailTemplates.part("dateLabel","Meeting date")
+            +BookingMailTemplates.part("timeLabel","Start time");
+        assertEquals(custom,BilingualMail.render(new BookingMailTemplates.Content("Test",custom),Set.of("dateLabel","timeLabel")).html());
+    }
 }
